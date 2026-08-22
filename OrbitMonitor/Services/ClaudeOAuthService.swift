@@ -94,7 +94,8 @@ final class ClaudeOAuthService: ObservableObject {
             tokenSource = "cli"
             isAuthenticated = true
             UserDefaults.standard.set(true, forKey: "orbit.claude.hasCLI")
-            print("⚡ Claude OAuth: connected via CLI (file)")
+            CallbackServer.log.notice("Connected via Claude Code CLI (file)")
+            beginTracking()
             return
         }
 
@@ -103,11 +104,25 @@ final class ClaudeOAuthService: ObservableObject {
             cachedCLIKeychainToken = token  // Cache so getCLIToken() can return it
             tokenSource = "cli"
             isAuthenticated = true
-            print("⚡ Claude OAuth: connected via CLI (keychain)")
+            UserDefaults.standard.set(true, forKey: "orbit.claude.hasCLI")
+            CallbackServer.log.notice("Connected via Claude Code CLI (keychain)")
+            beginTracking()
             return
         }
 
         isAuthenticated = false
+        authError = "Could not find a Claude Code login on this Mac. Use Connect Claude instead."
+        CallbackServer.log.error("Claude Code CLI connect failed - no token in file or keychain")
+    }
+
+    /// Start reading usage as soon as we are connected.
+    ///
+    /// The browser flow did this at the end of the token exchange, but the CLI
+    /// path did not, so connecting that way left the app authenticated with no
+    /// data until the next launch.
+    private func beginTracking() {
+        ClaudeQuotaService.shared.checkAvailability()
+        ClaudeQuotaService.shared.startPolling()
     }
 
     // MARK: - Get Active Token
