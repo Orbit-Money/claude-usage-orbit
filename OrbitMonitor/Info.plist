@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Orbit for Claude</string>
+	<string>Claude usage - Orbit</string>
 	<!-- TODO: publish an appcast before shipping updates. The old feed belonged
 	     to the paid API monitor and is not used by this build. -->
 	<key>SUFeedURL</key>

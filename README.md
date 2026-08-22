@@ -1,4 +1,4 @@
-# Orbit for Claude
+# Claude usage - Orbit
 
 A small macOS menu bar app that shows how much of your Claude usage you have left,
 and tells you before you run out.
