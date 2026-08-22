@@ -75,6 +75,10 @@ struct StatsView: View {
             }
         }
 
+        if !entries.isEmpty {
+            quotaRangePicker
+        }
+
         if entries.isEmpty {
             VStack(spacing: 12) {
                 Spacer().frame(height: 20)
@@ -97,6 +101,24 @@ struct StatsView: View {
             quotaWeeklyChart(entries)
         } else {
             quotaHeatmapView(entries)
+        }
+    }
+
+    /// Switches between the recorded views. Each answers a different question:
+    /// what is happening right now, how hard individual sessions ran, day to day
+    /// totals, the weekly limit, and which hours get used across the month.
+    private var quotaRangePicker: some View {
+        makeSegmentedPicker(
+            ["today", "sessions", "daily", "weekly", "heatmap"],
+            selection: $quotaRange,
+            labels: ["Today", "Sessions", "Daily", "Weekly", "Heatmap"]
+        ) { _ in
+            // Each view paginates independently; start from the most recent.
+            quotaDailyPage = 0
+            quotaSessionsPage = 0
+            quotaHeatmapPage = 0
+            quotaHoveredIndex = nil
+            quotaHoveredCell = nil
         }
     }
 
