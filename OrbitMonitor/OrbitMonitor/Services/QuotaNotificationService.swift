@@ -87,6 +87,24 @@ final class QuotaNotificationService: ObservableObject {
         restoreCycleState()
         observeQuotaUpdates()
         refreshAuthorizationStatus()
+        observeAppActivation()
+    }
+
+    /// Re-read the authorization state whenever the app comes back to the front.
+    ///
+    /// Changing the setting in System Settings does not notify the app, so
+    /// without this the "notifications are off" warning stayed on screen after
+    /// the user had just turned them on.
+    private func observeAppActivation() {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                QuotaNotificationService.shared.refreshAuthorizationStatus()
+            }
+        }
     }
 
     // MARK: - Permission

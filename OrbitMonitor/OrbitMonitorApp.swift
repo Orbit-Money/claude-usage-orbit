@@ -70,9 +70,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             }
         }
 
+        enableLaunchAtLoginOnFirstRun()
+
         UpdateChecker.shared.checkForUpdates()
 
         Self.log.notice("Orbit running in menu bar")
+    }
+
+    /// Launch at login is on by default: usage tracking has gaps if the app is
+    /// not running, and the app is a menu bar item that costs nothing to leave
+    /// on. Applied once, so turning it off in Settings sticks.
+    private func enableLaunchAtLoginOnFirstRun() {
+        let key = "orbit.claude.launchAtLoginDefaulted"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+
+        guard SMAppService.mainApp.status != .enabled else { return }
+        do {
+            try SMAppService.mainApp.register()
+            Self.log.notice("Enabled launch at login by default")
+        } catch {
+            Self.log.error("Could not enable launch at login: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func setUpStatusItem() {
