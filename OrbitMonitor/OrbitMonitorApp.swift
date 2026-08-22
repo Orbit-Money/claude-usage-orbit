@@ -60,8 +60,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         if sharedStore.settings.claudeQuotaEnabled != false {
             DispatchQueue.main.async {
                 ClaudeOAuthService.shared.initialise()
+                // Always: this migrates history from a previous Orbit install and
+                // loads the cached snapshot, so charts are populated before the
+                // user has connected rather than only afterwards.
+                ClaudeQuotaService.shared.checkAvailability()
                 if ClaudeOAuthService.shared.isAuthenticated {
-                    ClaudeQuotaService.shared.checkAvailability()
                     ClaudeQuotaService.shared.startPolling()
                 }
             }
