@@ -240,6 +240,59 @@ struct SettingsView: View {
 
                 testNotificationRow
             }
+
+            setupTipsCard
+        }
+    }
+
+    /// macOS settings that silently degrade alerts. Worth stating plainly:
+    /// each one makes the alert useless in a different way, and none of them
+    /// are obvious from inside the app.
+    private var setupTipsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("IF ALERTS LOOK WRONG")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.secondary)
+                .tracking(0.6)
+
+            tipRow("Set \"Show previews\" to Always",
+                   "Otherwise the alert arrives with the text hidden, so you cannot see how much you have left.")
+            tipRow("Turn off \"Summarise notifications\"",
+                   "Apple Intelligence rewrites alerts and can garble the percentage.")
+            tipRow("Allow Orbit in your Focus modes",
+                   "Alerts are marked time-sensitive so they should break through, but a Focus set to silence everything will still hide them.")
+
+            Button {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings") {
+                    NSWorkspace.shared.open(url)
+                }
+            } label: {
+                Text("Open Notifications settings")
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Color.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(PlainHandCursorButtonStyle())
+            .padding(.top, 2)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func tipRow(_ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: "circle.fill")
+                .font(.system(size: 4))
+                .foregroundColor(.secondary.opacity(0.5))
+                .padding(.top, 5)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 11, weight: .medium))
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
