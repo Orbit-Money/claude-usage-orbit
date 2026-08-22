@@ -223,7 +223,9 @@ struct SettingsView: View {
 
     private var notificationsTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if notifPermission == .denied {
+            if notifService.authorizationStatus == .notDetermined {
+                enableAlertsBanner
+            } else if notifService.authorizationStatus == .denied {
                 permissionBanner
             }
 
@@ -240,6 +242,38 @@ struct SettingsView: View {
                 testNotificationRow
             }
         }
+    }
+
+    private var enableAlertsBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "bell.badge")
+                .font(.system(size: 14))
+                .foregroundColor(.accentColor)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Turn on alerts")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("Get a heads-up before you run out of Claude usage.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                notifService.requestAuthorization()
+            } label: {
+                Text("Allow")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(PlainHandCursorButtonStyle())
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var permissionBanner: some View {
@@ -277,9 +311,7 @@ struct SettingsView: View {
     }
 
     private func refreshNotifPermission() {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            DispatchQueue.main.async { notifPermission = settings.authorizationStatus }
-        }
+        notifService.refreshAuthorizationStatus()
     }
 
     // MARK: - Visible Meters

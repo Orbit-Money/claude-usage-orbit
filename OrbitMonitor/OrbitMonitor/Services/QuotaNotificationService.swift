@@ -85,29 +85,47 @@ final class QuotaNotificationService: ObservableObject {
     private init() {
         loadSettings()
         restoreCycleState()
-        requestNotificationPermission()
         observeQuotaUpdates()
+        refreshAuthorizationStatus()
     }
 
     // MARK: - Permission
 
-    private func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
+    /// Current authorization state, for the UI to reflect.
+    @Published var authorizationStatus: UNAuthorizationStatus = .notDetermined
+
+    func refreshAuthorizationStatus() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            Task { @MainActor in
+                QuotaNotificationService.shared.authorizationStatus = settings.authorizationStatus
+            }
+        }
+    }
+
+    /// Ask macOS for permission.
+    ///
+    /// Deliberately not called at launch. This is a menu bar app, so at launch
+    /// it has presented no UI and macOS refuses the request outright rather than
+    /// prompting ("Notifications are not allowed for this application"). Asking
+    /// when the user is actually looking at the alerts screen both works and is
+    /// the better moment to ask.
+    func requestAuthorization(completion: (() -> Void)? = nil) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
             if let error = error {
                 Self.log.error("Notification permission error: \(error.localizedDescription, privacy: .public)")
             }
             Self.log.notice("Notification authorization granted=\(granted)")
-            if granted {
-                DispatchQueue.main.async {
-                    self?.sendWelcomeNotification()
-                }
+            Task { @MainActor in
+                QuotaNotificationService.shared.refreshAuthorizationStatus()
+                if granted { QuotaNotificationService.shared.sendWelcomeNotification() }
+                completion?()
             }
         }
     }
 
     /// One-time welcome notification — confirms alerts work and nudges the user
     /// to disable Apple Intelligence summarisation for accurate alerts.
-    private func sendWelcomeNotification() {
+    func sendWelcomeNotification() {
         let key = "orbit.notif.welcomeSent"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
@@ -333,6 +351,18 @@ final class QuotaNotificationService: ObservableObject {
     /// Fires a real notification through the same path quota alerts use.
     func sendTestNotification() {
         testResult = .sending
+
+        // First run: ask, then send, so the button always does something useful.
+        if authorizationStatus == .notDetermined {
+            requestAuthorization { [weak self] in
+                self?.deliverTestNotification()
+            }
+            return
+        }
+        deliverTestNotification()
+    }
+
+    private func deliverTestNotification() {
         let center = UNUserNotificationCenter.current()
 
         center.getNotificationSettings { settings in
