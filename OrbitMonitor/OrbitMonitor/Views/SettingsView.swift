@@ -12,7 +12,6 @@ struct SettingsView: View {
     @ObservedObject private var updateChecker = UpdateChecker.shared
 
     @State private var selectedTab: SettingsTab = .general
-    @State private var notifPermission: UNAuthorizationStatus = .notDetermined
 
     enum SettingsTab: String, CaseIterable {
         case general = "General"
