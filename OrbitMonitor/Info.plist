@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Orbit for Claude</string>
+	<!-- TODO: publish an appcast before shipping updates. The old feed belonged
+	     to the paid API monitor and is not used by this build. -->
+	<key>SUFeedURL</key>
+	<string>https://orbitmoney.io/claude/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>ZJWJgX0HcOohQ5NK4GTYcakujcs1nhV5XSks+IazfI8=</string>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUEnableDownloaderService</key>
+	<true/>
+</dict>
+</plist>

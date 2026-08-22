@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Bucket
+   uuid = "2AE5E429-7D31-4B24-943F-C97411AB59E7"
+   type = "1"
+   version = "2.0">
+   <Breakpoints>
+      <BreakpointProxy
+         BreakpointExtensionID = "Xcode.Breakpoint.FileBreakpoint">
+         <BreakpointContent
+            uuid = "68A85B89-4BB2-4B25-8036-06363987FA0A"
+            shouldBeEnabled = "Yes"
+            ignoreCount = "0"
+            continueAfterRunningActions = "No"
+            filePath = "OrbitMonitor/Services/DataForSEOClient.swift"
+            startingColumnNumber = "9223372036854775807"
+            endingColumnNumber = "9223372036854775807"
+            startingLineNumber = "7"
+            endingLineNumber = "7"
+            landmarkName = "DataForSEOClient"
+            landmarkType = "3">
+            <Locations>
+               <Location
+                  uuid = "68A85B89-4BB2-4B25-8036-06363987FA0A - 226be0b16a37ae88"
+                  shouldBeEnabled = "Yes"
+                  ignoreCount = "0"
+                  continueAfterRunningActions = "No"
+                  symbolName = "OrbitMonitor.DataForSEOClient.init(login: Swift.String, password: Swift.String) -&gt; OrbitMonitor.DataForSEOClient"
+                  moduleName = "OrbitMonitor.debug.dylib"
+                  usesParentBreakpointCondition = "Yes"
+                  urlString = "file:///Users/simon/Desktop/OrbitMonitor/OrbitMonitor/Services/DataForSEOClient.swift"
+                  startingColumnNumber = "9223372036854775807"
+                  endingColumnNumber = "9223372036854775807"
+                  startingLineNumber = "7"
+                  endingLineNumber = "7">
+               </Location>
+               <Location
+                  uuid = "68A85B89-4BB2-4B25-8036-06363987FA0A - a9f829185d76579a"
+                  shouldBeEnabled = "Yes"
+                  ignoreCount = "0"
+                  continueAfterRunningActions = "No"
+                  symbolName = "OrbitMonitor.DataForSEOClient.init(base64Token: Swift.String) -&gt; OrbitMonitor.DataForSEOClient"
+                  moduleName = "OrbitMonitor.debug.dylib"
+                  usesParentBreakpointCondition = "Yes"
+                  urlString = "file:///Users/simon/Desktop/OrbitMonitor/OrbitMonitor/Services/DataForSEOClient.swift"
+                  startingColumnNumber = "9223372036854775807"
+                  endingColumnNumber = "9223372036854775807"
+                  startingLineNumber = "7"
+                  endingLineNumber = "7">
+               </Location>
+            </Locations>
+         </BreakpointContent>
+      </BreakpointProxy>
+   </Breakpoints>
+</Bucket>

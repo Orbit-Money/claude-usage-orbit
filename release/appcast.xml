@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>OrbitMonitor Updates</title>
+    <link>https://orbitmoney.io</link>
+    <description>OrbitMonitor update feed</description>
+    <language>en</language>
+
+    <item>
+      <title>Version 1.0</title>
+      <description><![CDATA[
+        <h2>Initial Release</h2>
+        <ul>
+          <li>Multi-provider API cost tracking (Anthropic, OpenAI, DataForSEO, DigitalOcean)</li>
+          <li>Claude Code quota monitoring</li>
+          <li>Per-key and per-model spend breakdowns</li>
+          <li>Menu bar popover with live spend data</li>
+          <li>Spend alerts and budget notifications</li>
+          <li>Encrypted cloud sync</li>
+        </ul>
+      ]]></description>
+      <pubDate>Mon, 07 Apr 2026 00:00:00 +0000</pubDate>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://api.orbit.money/releases/OrbitMonitor-1.0.dmg"
+        sparkle:version="1"
+        sparkle:shortVersionString="1.0"
+        type="application/octet-stream"
+        sparkle:edSignature="REPLACE_WITH_SIGNATURE"
+        length="REPLACE_WITH_FILE_SIZE"
+      />
+    </item>
+
+  </channel>
+</rss>
