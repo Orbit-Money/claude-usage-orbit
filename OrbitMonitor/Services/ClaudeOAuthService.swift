@@ -1,4 +1,5 @@
 import Foundation
+import os
 import AppKit
 import Combine
 import CommonCrypto
@@ -509,11 +510,24 @@ extension Data {
 /// Minimal HTTP server on localhost to receive the OAuth callback.
 /// Security: binds to 127.0.0.1 only, validates CSRF state, auto-shuts down after 120s.
 class CallbackServer {
+    nonisolated static let log = Logger(subsystem: "io.orbitmoney.OrbitMonitorClaude", category: "oauth")
+
     private let port: UInt16
     private let expectedState: String
-    private var serverSocket: Int32 = -1
+    private var sockets: [Int32] = []
     private var isRunning = false
     private var completion: ((Result<String, Error>) -> Void)?
+
+    /// How long to wait for the browser redirect.
+    ///
+    /// This was 120 seconds, which is not enough: signing in to Claude, picking
+    /// an account and approving access routinely takes longer, and when the
+    /// deadline passed the listener closed before the redirect arrived. The
+    /// browser then showed "cannot connect to localhost" even though the user
+    /// had authorised successfully.
+    private let deadline: TimeInterval = 600
+
+    private var didComplete = false
 
     init(port: UInt16, expectedState: String) {
         self.port = port
@@ -529,86 +543,146 @@ class CallbackServer {
 
     func stop() {
         isRunning = false
-        if serverSocket >= 0 {
-            close(serverSocket)
-            serverSocket = -1
-        }
+        for fd in sockets where fd >= 0 { close(fd) }
+        sockets = []
     }
 
-    private func listen() {
-        serverSocket = socket(AF_INET, SOCK_STREAM, 0)
-        guard serverSocket >= 0 else {
-            DispatchQueue.main.async { self.completion?(.failure(OAuthError.serverFailed)) }
-            return
-        }
+    /// Finish once — the listener can be torn down from either the accept loop
+    /// or an external stop(), and the completion must not fire twice.
+    private func finish(_ result: Result<String, Error>) {
+        guard !didComplete else { return }
+        didComplete = true
+        DispatchQueue.main.async { self.completion?(result) }
+    }
 
+    // MARK: - Listeners
+
+    /// Bind loopback on both IPv4 and IPv6.
+    ///
+    /// `localhost` resolves to ::1 before 127.0.0.1 on this system, so an
+    /// IPv4-only listener relies on the browser falling back. Listening on both
+    /// removes that dependency. Each socket is bound to the loopback address
+    /// specifically, never INADDR_ANY, so nothing is reachable off-machine.
+    private func makeIPv4Socket() -> Int32? {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return nil }
         var reuse: Int32 = 1
-        setsockopt(serverSocket, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
 
-        // SECURITY: Bind to 127.0.0.1 ONLY — not INADDR_ANY
         var addr = sockaddr_in()
         addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = port.bigEndian
         addr.sin_addr.s_addr = inet_addr("127.0.0.1")
 
-        let bindResult = withUnsafePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                bind(serverSocket, sockPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+        let bound = withUnsafePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
+        guard bound == 0, Darwin.listen(fd, 4) == 0 else { close(fd); return nil }
+        return fd
+    }
 
-        guard bindResult == 0 else {
-            close(serverSocket)
-            DispatchQueue.main.async { self.completion?(.failure(OAuthError.portInUse)) }
+    private func makeIPv6Socket() -> Int32? {
+        let fd = socket(AF_INET6, SOCK_STREAM, 0)
+        guard fd >= 0 else { return nil }
+        var reuse: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+        // Keep the two listeners independent rather than dual-stack, so the
+        // IPv4 socket stays bound to 127.0.0.1 explicitly.
+        var v6only: Int32 = 1
+        setsockopt(fd, Int32(IPPROTO_IPV6), IPV6_V6ONLY, &v6only, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in6()
+        addr.sin6_family = sa_family_t(AF_INET6)
+        addr.sin6_port = port.bigEndian
+        addr.sin6_addr = in6addr_loopback
+
+        let bound = withUnsafePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+            }
+        }
+        guard bound == 0, Darwin.listen(fd, 4) == 0 else { close(fd); return nil }
+        return fd
+    }
+
+    private func listen() {
+        let v4 = makeIPv4Socket()
+        let v6 = makeIPv6Socket()
+        sockets = [v4, v6].compactMap { $0 }
+
+        guard !sockets.isEmpty else {
+            Self.log.error("OAuth callback server could not bind port \(self.port, privacy: .public)")
+            finish(.failure(OAuthError.portInUse))
             return
         }
 
-        Darwin.listen(serverSocket, 1)
+        Self.log.notice("OAuth callback listening on \(self.sockets.count) loopback socket(s), port \(self.port, privacy: .public)")
         isRunning = true
 
-        // Auto-shutdown after 120 seconds
-        var timeout = timeval(tv_sec: 120, tv_usec: 0)
-        setsockopt(serverSocket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        let expiry = Date().addingTimeInterval(deadline)
 
         while isRunning {
-            let clientSocket = accept(serverSocket, nil, nil)
-            guard clientSocket >= 0 else {
-                if isRunning {
-                    DispatchQueue.main.async { self.completion?(.failure(OAuthError.timeout)) }
-                }
-                break
+            let remaining = expiry.timeIntervalSinceNow
+            guard remaining > 0 else {
+                Self.log.error("OAuth callback timed out after \(self.deadline, format: .fixed(precision: 0))s")
+                stop()
+                finish(.failure(OAuthError.timeout))
+                return
             }
 
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            let bytesRead = recv(clientSocket, &buffer, buffer.count, 0)
+            var fds = sockets.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+            let ready = poll(&fds, nfds_t(fds.count), Int32(min(remaining, 1.0) * 1000))
 
-            if bytesRead > 0 {
-                let requestStr = String(bytes: buffer[..<bytesRead], encoding: .utf8) ?? ""
-
-                if let code = parseAuthCode(from: requestStr) {
-                    // NOTE: CSRF state validation via URL is unreliable because hash fragments
-                    // (#state=X) don't get sent to the server by the browser. PKCE code_verifier
-                    // provides the cryptographic proof that this exchange is legitimate — it's
-                    // bound to the session that initiated the auth request. The callback server
-                    // also only accepts connections on 127.0.0.1 and auto-shuts down after one use.
-
-                    // Send success page with auto-close
-                    let successHTML = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;background:#f5f5f7}.wrap{text-align:center;padding:40px}.logo{width:48px;height:48px;margin:0 auto 20px;background:#7c3aed;border-radius:12px;display:flex;align-items:center;justify-content:center}.logo svg{width:28px;height:28px}h2{color:#1d1d1f;font-size:22px;font-weight:600;margin-bottom:8px}p{color:#86868b;font-size:15px;margin-bottom:4px}.closing{margin-top:16px;font-size:13px;color:#aeaeb2}</style></head><body><div class=\"wrap\"><div class=\"logo\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"20 6 9 17 4 12\"/></svg></div><h2>Connected to Orbit</h2><p>Your Claude quota tracking is now active.</p><p class=\"closing\">You can close this tab.</p></div><script>setTimeout(function(){window.close()},2500)</script></body></html>"
-                    _ = successHTML.withCString { send(clientSocket, $0, Int(strlen($0)), 0) }
-                    close(clientSocket)
-                    isRunning = false
-                    close(serverSocket)
-                    serverSocket = -1
-                    DispatchQueue.main.async { self.completion?(.success(code)) }
-                    return
-                } else {
-                    let resp = "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n"
-                    _ = resp.withCString { send(clientSocket, $0, Int(strlen($0)), 0) }
-                }
+            if ready < 0 {
+                if errno == EINTR { continue }
+                Self.log.error("OAuth callback poll failed: errno \(errno, privacy: .public)")
+                stop()
+                finish(.failure(OAuthError.serverFailed))
+                return
             }
+            guard ready > 0 else { continue }
 
-            close(clientSocket)
+            for entry in fds where entry.revents & Int16(POLLIN) != 0 {
+                let clientSocket = accept(entry.fd, nil, nil)
+                guard clientSocket >= 0 else { continue }
+                if handle(clientSocket) { return }
+            }
         }
+    }
+
+    /// Handle one request. Returns true when the flow is finished.
+    private func handle(_ clientSocket: Int32) -> Bool {
+        defer { if isRunning { close(clientSocket) } }
+
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        let bytesRead = recv(clientSocket, &buffer, buffer.count, 0)
+        guard bytesRead > 0 else { return false }
+
+        let requestStr = String(bytes: buffer[..<bytesRead], encoding: .utf8) ?? ""
+
+        guard let code = parseAuthCode(from: requestStr) else {
+            // Browsers also request /favicon.ico — answer and keep waiting.
+            let resp = "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n"
+            _ = resp.withCString { send(clientSocket, $0, Int(strlen($0)), 0) }
+            return false
+        }
+
+        // NOTE: CSRF state validation via URL is unreliable because hash fragments
+        // (#state=X) don't get sent to the server by the browser. PKCE code_verifier
+        // provides the cryptographic proof that this exchange is legitimate — it's
+        // bound to the session that initiated the auth request. The callback server
+        // also only accepts connections on loopback and shuts down after one use.
+        let successHTML = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;background:#f5f5f7}.wrap{text-align:center;padding:40px}.logo{width:48px;height:48px;margin:0 auto 20px;background:#7c3aed;border-radius:12px;display:flex;align-items:center;justify-content:center}.logo svg{width:28px;height:28px}h2{color:#1d1d1f;font-size:22px;font-weight:600;margin-bottom:8px}p{color:#86868b;font-size:15px;margin-bottom:4px}.closing{margin-top:16px;font-size:13px;color:#aeaeb2}</style></head><body><div class=\"wrap\"><div class=\"logo\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"20 6 9 17 4 12\"/></svg></div><h2>Connected to Orbit</h2><p>Your Claude quota tracking is now active.</p><p class=\"closing\">You can close this tab.</p></div><script>setTimeout(function(){window.close()},2500)</script></body></html>"
+        _ = successHTML.withCString { send(clientSocket, $0, Int(strlen($0)), 0) }
+        close(clientSocket)
+
+        Self.log.notice("OAuth callback received authorization code")
+        isRunning = false
+        stop()
+        finish(.success(code))
+        return true
     }
 
     /// Parse authorization code from the callback URL.
@@ -647,8 +721,8 @@ enum OAuthError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .serverFailed: return "Could not start local server for authentication."
-        case .portInUse: return "Port 54545 is in use. Close other apps using it and try again."
-        case .timeout: return "Authentication timed out. Please try again."
+        case .portInUse: return "Port 54545 is already in use. Quit any other Orbit build that is running, then try again."
+        case .timeout: return "Timed out waiting for the browser. Start the connection again, or use the Claude Code login option."
         case .invalidResponse: return "Received an invalid response from Anthropic."
         case .csrfMismatch: return "Security validation failed. Please try again."
         }

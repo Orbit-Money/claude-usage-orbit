@@ -244,6 +244,12 @@ final class QuotaNotificationService: ObservableObject {
 
         content.sound = .default
 
+        // Break through Focus modes. A warning that you are about to lose access
+        // is only useful if it arrives before you hit the limit, and Focus modes
+        // do not allowlist this app by default — so without this the alert is
+        // delivered but never shown.
+        content.interruptionLevel = .timeSensitive
+
         // Attach Claude logo as notification thumbnail
         if let attachment = createLogoAttachment() {
             content.attachments = [attachment]
@@ -267,6 +273,7 @@ final class QuotaNotificationService: ObservableObject {
         content.title = "✅ Claude \(meter) quota reset"
         content.body = "Your \(meter.lowercased()) quota has reset to \(String(format: "%.0f", current))%. You're good to go."
         content.sound = .default
+        content.interruptionLevel = .timeSensitive
 
         if let attachment = createLogoAttachment() {
             content.attachments = [attachment]
@@ -347,6 +354,7 @@ final class QuotaNotificationService: ObservableObject {
             content.title = "Orbit test alert"
             content.body = "Alerts are working. This is what a usage warning will look like."
             content.sound = .default
+            content.interruptionLevel = .timeSensitive
 
             let id = "orbit-test-\(Int(Date().timeIntervalSince1970))"
             let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
