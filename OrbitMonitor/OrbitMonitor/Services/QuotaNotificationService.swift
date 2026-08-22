@@ -323,6 +323,7 @@ final class QuotaNotificationService: ObservableObject {
     enum TestResult: Equatable {
         case sending
         case delivered
+        case displayDisabled
         case notAuthorised(status: String)
         case failed(String)
     }
@@ -335,6 +336,19 @@ final class QuotaNotificationService: ObservableObject {
         let center = UNUserNotificationCenter.current()
 
         center.getNotificationSettings { settings in
+            // Report how macOS will actually present the alert, not just whether
+            // it was accepted. "Delivered but never shown" is the failure mode
+            // that is otherwise invisible: alerts turned off for this app, or a
+            // Focus mode swallowing them.
+            if settings.alertSetting == .disabled {
+                Self.log.error("Alerts are delivered but not displayed - alert style is off for this app")
+                Task { @MainActor in
+                    QuotaNotificationService.shared.testResult =
+                        .displayDisabled
+                }
+                return
+            }
+
             let status = settings.authorizationStatus
             guard status == .authorized || status == .provisional else {
                 let name: String

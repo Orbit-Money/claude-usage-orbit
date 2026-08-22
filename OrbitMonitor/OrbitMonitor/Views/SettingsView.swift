@@ -377,7 +377,8 @@ struct SettingsView: View {
         switch notifService.testResult {
         case .none: return "Send yourself a test alert to confirm they reach your screen."
         case .sending: return "Sending…"
-        case .delivered: return "Sent. If no banner appeared, check Notifications settings for Orbit."
+        case .delivered: return "Sent. If no banner appeared, a Focus mode is most likely hiding it — allow Orbit in that Focus, or check Notifications settings."
+        case .displayDisabled: return "Alerts reach your Mac but are set not to show. Turn on banners for Orbit in Notifications settings."
         case .notAuthorised(let status): return "Blocked — permission is \(status). Open Notifications settings."
         case .failed(let msg): return "Failed: \(msg)"
         }
@@ -386,7 +387,7 @@ struct SettingsView: View {
     private var testStatusColor: Color {
         switch notifService.testResult {
         case .delivered: return .green
-        case .notAuthorised, .failed: return .red
+        case .notAuthorised, .failed, .displayDisabled: return .red
         default: return .secondary
         }
     }
