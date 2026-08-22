@@ -25,6 +25,10 @@ final class ClaudeOAuthService: ObservableObject {
     @Published var isAuthenticated: Bool = false
     @Published var isAuthenticating: Bool = false
     @Published var authError: String?
+    /// The authorization URL for the flow currently in progress, so the user can
+    /// re-open it, copy it into another browser, or recover from a browser that
+    /// failed to render it.
+    @Published var pendingAuthURL: URL?
 
     // MARK: - OAuth Constants (same as Claude Code CLI)
 
@@ -223,10 +227,11 @@ final class ClaudeOAuthService: ObservableObject {
         ]
 
         if let url = components.url {
+            pendingAuthURL = url
             NSWorkspace.shared.open(url)
-            print("⚡ Claude OAuth: opened browser for authentication")
+            CallbackServer.log.notice("Opened browser for Claude authorization")
         } else {
-            authError = "Failed to build authorization URL"
+            authError = "Could not build the authorization link."
             isAuthenticating = false
         }
     }
@@ -238,6 +243,23 @@ final class ClaudeOAuthService: ObservableObject {
         codeVerifier = nil
         csrfState = nil
         isAuthenticating = false
+        pendingAuthURL = nil
+        authError = nil
+        CallbackServer.log.notice("Claude authorization cancelled by user")
+    }
+
+    /// Re-open the in-progress authorization link, without restarting the flow.
+    func reopenAuthURL() {
+        guard let url = pendingAuthURL else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    /// Put the authorization link on the clipboard so it can be pasted into a
+    /// different browser or a private window.
+    func copyAuthURLToClipboard() {
+        guard let url = pendingAuthURL else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
     }
 
     /// Sign out — remove stored tokens.
@@ -329,6 +351,7 @@ final class ClaudeOAuthService: ObservableObject {
             // Start quota polling immediately
             ClaudeQuotaService.shared.isAvailable = true
             ClaudeQuotaService.shared.startPolling()
+            pendingAuthURL = nil
 
         } catch {
             authError = "Token exchange failed. Check your network and try again."

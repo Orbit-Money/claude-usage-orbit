@@ -12,6 +12,7 @@ struct SettingsView: View {
     @ObservedObject private var updateChecker = UpdateChecker.shared
 
     @State private var selectedTab: SettingsTab = .general
+    @State private var linkCopied = false
 
     enum SettingsTab: String, CaseIterable {
         case general = "General"
@@ -108,27 +109,30 @@ struct SettingsView: View {
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 8) {
-                    Button {
-                        oauth.startOAuthFlow()
-                    } label: {
-                        Text(oauth.isAuthenticating ? "Waiting for browser…" : "Connect Claude")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(Color(hex: "D97757"), in: RoundedRectangle(cornerRadius: 7))
-                    }
-                    .buttonStyle(PlainHandCursorButtonStyle())
-                    .disabled(oauth.isAuthenticating)
+                if oauth.isAuthenticating {
+                    waitingForBrowserRow
+                } else {
+                    HStack(spacing: 8) {
+                        Button {
+                            oauth.startOAuthFlow()
+                        } label: {
+                            Text("Connect Claude")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14).padding(.vertical, 7)
+                                .background(Color(hex: "D97757"), in: RoundedRectangle(cornerRadius: 7))
+                        }
+                        .buttonStyle(PlainHandCursorButtonStyle())
 
-                    Button {
-                        oauth.connectCLI()
-                    } label: {
-                        Text("Use Claude Code login")
-                            .font(.system(size: 11))
-                            .foregroundColor(.secondary)
+                        Button {
+                            oauth.connectCLI()
+                        } label: {
+                            Text("Use Claude Code login")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(PlainHandCursorButtonStyle())
                     }
-                    .buttonStyle(PlainHandCursorButtonStyle())
                 }
 
                 if let error = oauth.authError {
@@ -137,6 +141,59 @@ struct SettingsView: View {
                         .foregroundColor(.red.opacity(0.8))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+        }
+    }
+
+    /// Shown while the browser flow is open. Without these the user is stranded:
+    /// no way to stop waiting, and no way to get the link again if the browser
+    /// failed to render it.
+    private var waitingForBrowserRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                ProgressView().controlSize(.small)
+                Text("Waiting for you to approve access in your browser")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+
+            Text("Nothing happening, or a blank page? Open the link again, or copy it into a private window.")
+                .font(.system(size: 10))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Button { oauth.reopenAuthURL() } label: {
+                    Text("Open again")
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Color.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(PlainHandCursorButtonStyle())
+
+                Button {
+                    oauth.copyAuthURLToClipboard()
+                    linkCopied = true
+                } label: {
+                    Text(linkCopied ? "Copied" : "Copy link")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(linkCopied ? .green : .primary)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Color.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(PlainHandCursorButtonStyle())
+
+                Spacer()
+
+                Button {
+                    oauth.cancelOAuthFlow()
+                    linkCopied = false
+                } label: {
+                    Text("Cancel")
+                        .font(.system(size: 11))
+                        .foregroundColor(.red.opacity(0.8))
+                }
+                .buttonStyle(PlainHandCursorButtonStyle())
             }
         }
     }
